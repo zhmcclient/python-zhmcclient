@@ -1,0 +1,3 @@
+Added support for communicating to an HMC from a Linux LPAR via the BCPII V2
+API. This avoids having to configure a network connection between the LPAR and
+the HMC. For details, see the new :ref:`BCPII Support` chapter.
