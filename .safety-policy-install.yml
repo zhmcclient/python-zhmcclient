@@ -46,6 +46,12 @@ security:
             reason: Fixed setuptools version 83.0.0 requires Python>=3.10 and is used there
         SFTY-20260729-70233:
             reason: Fixed pip version 26.2 requires Python>=3.10 and is used there
+        SFTY-20260930-79283:
+            reason: Fixed urllib3 version 2.8.0 requires Python>=3.10 and is used there
+        SFTY-20260930-11063:
+            reason: Fixed urllib3 version 2.8.0 requires Python>=3.10 and is used there
+        SFTY-20260930-39688:
+            reason: Fixed urllib3 version 2.8.0 requires Python>=3.10 and is used there
 
     # Continue with exit code 0 when vulnerabilities are found.
     continue-on-vulnerability-error: False
