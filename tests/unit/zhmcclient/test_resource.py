@@ -372,7 +372,7 @@ class TestPropertyDel(ResourceTestCase):
         # The 'properties' attribute has type immutabledict which prevents
         # modifications to the dictionary.
         with pytest.raises(AttributeError):
-            res.properties.clear()
+            res.properties.clear()  # pylint: disable=no-member
 
         self.assert_properties(res, res_props)
 

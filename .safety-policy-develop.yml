@@ -102,6 +102,8 @@ security:
             reason: Fixed nltk version 3.10.0 requires Python>=3.10 and is used there
         SFTY-20260918-79260:
             reason: Fixed anyio version 4.14.2 requires Python>=3.10 and is used there
+        SFTY-20260918-29114:
+            reason: Fixed anyio version 4.14.2 requires Python>=3.10 and is used there
         SFTY-20260918-16338:
             reason: Fixed anyio version 4.14.2 requires Python>=3.10 and is used there
         SFTY-20260917-30788:
@@ -166,6 +168,10 @@ security:
             reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
         SFTY-20260810-80316:
             reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20260818-17580:
+            reason: Fixed joserfc version 1.7.2 requires Python>=3.10 and is used there
+        SFTY-20261017-72390:
+            reason: Fixed filelock version 4.2.0 requires Python>=3.11
 
     # Continue with exit code 0 when vulnerabilities are found.
     continue-on-vulnerability-error: False
