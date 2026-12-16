@@ -49,3 +49,9 @@ ignore = [
 
 # Allow unused variables when underscore-prefixed.
 # dummy-variable-rgx = "^(_+|(_+[a-zA-Z0-9_]*[a-zA-Z0-9]+?))$"
+
+[lint.pyupgrade]
+
+# true means: Accept "Optional[str]" and do not suggest changing that to
+# "str|None".
+keep-runtime-typing = true

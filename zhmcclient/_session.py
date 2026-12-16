@@ -25,6 +25,7 @@ import logging
 import warnings
 from copy import copy
 from collections.abc import Iterable
+from urllib.parse import quote
 import requests
 import urllib3
 
@@ -46,6 +47,9 @@ from ._constants import DEFAULT_CONNECT_TIMEOUT, DEFAULT_CONNECT_RETRIES, \
 from ._utils import repr_obj_id
 from ._version import __version__
 from ._transport import Transport
+from ._bcpii._config import BCPIIConfig
+from ._bcpii._constants import BCPII_API_PREFIX
+from ._bcpii._wsapi import BCPIITransport
 
 __all__ = ['Session', 'Job', 'RetryTimeoutConfig', 'get_password_interface']
 
@@ -280,6 +284,39 @@ def _headers_for_logging(headers):
     return headers
 
 
+def parse_host_bcpii(host):
+    """
+    Parse the host and return whether BCPII is targeted.
+
+    The possible formats for the "host" parameter are:
+
+    * ``bcpii:first``          - use BCPII to first HMC target
+    * ``bcpii:<hmc-target>``   - use BCPII to specified HMC target
+    * ``9.10.11.12``           - use network to specified HMC IP address
+    * ``myhost``               - use network to specified HMC hostname
+
+    Note: The socket path used by the BCPII demon can be configured
+    in :class:`zhmcclient.BCPIIConfig`
+
+    Parameters:
+      host (str): The "host" parameter specified to zhmcclient.Session().
+
+    Returns:
+      tuple (bcpii, host): Whether BCPII is targeted and HMC target:
+      * bcpii (bool): Boolean indicating whether BCPII is targeted.
+      * host (str): For BCPII hosts, the specified HMC target. For 'bcpii:',
+        the empty string is returned. For network hosts, the unchanged value
+        of the "host" parameter.
+    """
+    m = re.match(r"bcpii:(.*)$", host)
+    if m:
+        bcpii = True
+        host = m.group(1)
+    else:
+        bcpii = False
+    return bcpii, host
+
+
 class NetworkTransport(Transport):
     """
     A transport for HMCs that are accessed via the network.
@@ -359,7 +396,8 @@ class Session:
 
     def __init__(self, host, userid=None, password=None, session_id=None,
                  get_password=None, retry_timeout_config=None,
-                 port=DEFAULT_HMC_PORT, verify_cert=True):
+                 port=DEFAULT_HMC_PORT, verify_cert=True, *,
+                 bcpii_config=None):
         # pylint: disable=line-too-long
         """
         Creating a session object will not immediately cause a logon to be
@@ -407,8 +445,14 @@ class Session:
             Each host must be in one of the formats described for the
             :attr:`host` property.
 
+            All specified hosts must either be network hosts (HMCs accessed
+            via the network) or BCPII hosts (HMCs accessed via the local BCPII
+            interface). Mixing network hosts and BCPII hosts in this parameter
+            is not allowed.
+
             If `session_id` is specified, the session ID must belong to the
-            specified host.
+            specified host. For BCPII hosts, all targeted HMCs have the same
+            set of session IDs.
 
           userid (:term:`string`):
             Userid of the HMC user to be used, or `None`.
@@ -446,10 +490,12 @@ class Session:
             HMC TCP port. Defaults to
             :attr:`~zhmcclient._constants.DEFAULT_HMC_PORT`.
             For details, see the :attr:`~zhmcclient.Session.port` property.
+            This parameter will be ignored for BCPII hosts.
 
           verify_cert (bool or :term:`string`):
             Controls whether and how the client verifies the server certificate
-            presented by the HMC during SSL/TLS handshake:
+            presented by the HMC during SSL/TLS handshake, for network hosts.
+            This parameter will be ignored for BCPII hosts.
 
             * `False`: Do not verify the HMC certificate. Not verifying the HMC
               certificate means the zhmcclient will not detect hostname
@@ -473,6 +519,13 @@ class Session:
             For details, see the :ref:`HMC certificate` section.
 
             *Added in version 0.31*
+
+          bcpii_config (:class:`~zhmcclient.BCPIIConfig`):
+            WS-API proxy server configuration when specifying BCPII hosts.
+            This parameter will be ignored for network hosts.
+
+            Only non-default values need to be provided. If this parameter is
+            `None`, all config values will have their defaults.
         """  # noqa: E501
         # pylint: enable=line-too-long
 
@@ -482,6 +535,15 @@ class Session:
             self._hosts = list(host)
             if len(self._hosts) == 0:
                 raise ValueError("At least one host must be specified")
+        bcpii = None
+        for host_ in self._hosts:
+            bcpii_, _ = parse_host_bcpii(host_)
+            if bcpii is None:
+                bcpii = bcpii_
+            if bcpii_ != bcpii:
+                raise ValueError(
+                    f"Network and BCPII hosts cannot be mixed: {self._hosts}")
+        self._bcpii = bcpii
         self._port = port
         self._userid = userid
         self.__password = password
@@ -489,6 +551,7 @@ class Session:
         self._get_password = get_password
         self._retry_timeout_config = self.default_rt_config.override_with(
             retry_timeout_config)
+        self._bcpii_config = bcpii_config or BCPIIConfig()
         self._headers = copy(_STD_HEADERS)  # dict with standard HTTP headers
         self._transport = self._new_transport()
         if session_id is not None:
@@ -506,6 +569,7 @@ class Session:
             # Create a logged-off state (same state as in _do_logoff())
             self._session_id = None
             self._actual_host = None
+            self._bcpii_target = None
             self._base_url = None
             self._session_credential = None
             self._object_topic = None
@@ -523,11 +587,13 @@ class Session:
         ret = (
             f"{repr_obj_id(self)} (\n"
             f"  _hosts={self._hosts!r},\n"
+            f"  _bcpii={self._bcpii!r},\n"
             f"  _userid={self._userid!r},\n"
             f"  _password={blanked_password!r},\n"
             f"  _verify_cert={self._verify_cert!r},\n"
             f"  _get_password={self._get_password!r},\n"
             f"  _retry_timeout_config={self._retry_timeout_config!r},\n"
+            f"  _bcpii_config={self._bcpii_config!r},\n"
             f"  _actual_host={self._actual_host!r},\n"
             f"  _base_url={self._base_url!r},\n"
             f"  _headers={headers!r},\n"
@@ -549,12 +615,16 @@ class Session:
 
         Each host will be in one of the following formats:
 
-          * a short or fully qualified DNS hostname
-          * a literal (= dotted) IPv4 address
-          * a literal IPv6 address, formatted as defined in :term:`RFC3986`
-            with the extensions for zone identifiers as defined in
-            :term:`RFC6874`, supporting ``-`` (minus) for the delimiter
-            before the zone ID string, as an additional choice to ``%25``
+          * a short or fully qualified DNS hostname, for network access.
+          * a literal (= dotted) IPv4 address, for network access.
+          * a literal IPv6 address, for network access. Must be formatted
+            as defined in :term:`RFC3986` with the extensions for zone
+            identifiers as defined in :term:`RFC6874`, supporting ``-``
+            (minus) for the delimiter before the zone ID string, as an
+            additional choice to ``%25``.
+          * ``bcpii:`` - for access of any HMC via BCPII.
+          * ``bcpii:<hmc-target>`` - for access of the specified HMC
+            target via BCPII.
         """
         if len(self._hosts) == 1:
             host = self._hosts[0]
@@ -573,6 +643,23 @@ class Session:
         :attr:`host` property.
         """
         return self._actual_host
+
+    @property
+    def bcpii(self):
+        """
+        Boolean indicating whether this session targets BCPII HMCs (if `True`)
+        or network HMCs (if `False` ).
+        """
+        return self._bcpii
+
+    @property
+    def actual_bcpii_target(self):
+        """
+        :term:`string` or `None`: The BCPII target that is actually used for
+        this session, if the session is in the logged-on state. `None`, if the
+        session is in the logged-off state or if it is a network host.
+        """
+        return self._bcpii_target
 
     @property
     def port(self):
@@ -635,7 +722,11 @@ class Session:
     def verify_cert(self):
         """
         bool or :term:`string`: Controls whether and how the client verifies
-        server certificate presented by the HMC during SSL/TLS handshake.
+        server certificate presented by the HMC during SSL/TLS handshake
+        when the HMC is accessed via the network.
+
+        When accessing the HMC via
+        BCPII, this property will be ignored.
 
         For details, see the same-named init parameter.
         """
@@ -659,6 +750,16 @@ class Session:
         taking into account the defaults and the session-specific overrides.
         """
         return self._retry_timeout_config
+
+    @property
+    def bcpii_config(self):
+        """
+        :class:`~zhmcclient.BCPIIConfig`: The effective configuration for
+        the BCPII support for this session, taking into account the defaults
+        and the session-specific overrides provided in the 'bcpii_config' init
+        parameter.
+        """
+        return self._bcpii_config
 
     @property
     def base_url(self):
@@ -903,10 +1004,10 @@ class Session:
 
         HMC_LOGGER.debug("Logging on to HMC %s", self._actual_host)
 
-        if self._userid is None:
+        if self._userid is None and not self._bcpii:
             raise ClientAuthError("Userid is not provided.")
 
-        if self.__password is None:
+        if self.__password is None and not self._bcpii:
             if self._get_password:
                 self.__password = \
                     self._get_password(self._actual_host, self._userid)
@@ -974,18 +1075,40 @@ class Session:
         Set all attributes for the specified HMC host.
 
         Needs to be set when calling:
+        * self._bcpii
         * self._port  (for network HMC only)
 
         Will be updated upon return:
         * self._base_url
         """
-        self._base_url = f"{_HMC_SCHEME}://{host}:{self._port}"
+        if self._bcpii:
+            _, target = parse_host_bcpii(host)
+            # No target header for 'bcpii:first' (demon picks the HMC)
+            self._bcpii_target = None if target in ("", "first") else target
+            socket_path = quote(self._bcpii_config.bcpii_socket_path, safe="")
+            self._base_url = f"http+unix://{socket_path}{BCPII_API_PREFIX}"
+        else:
+            self._bcpii_target = None
+            self._base_url = f"{_HMC_SCHEME}://{host}:{self._port}"
 
     def _new_transport(self):
         """
         Create and return a new transport.
+
+        When BCPII hosts are used, this function also ensures that the
+        WS-API proxy server is running.
+
+        When network hosts are specified, the transport session will be a
+        `requests.Session` object.
+
+        When BCPII hosts are specified, the transport session will be a
+        `requests_unixsocket.Session` object (which is also an instance of
+        `requests.Session`).
         """
-        transport = NetworkTransport(self)
+        if self._bcpii:
+            transport = BCPIITransport(self)
+        else:
+            transport = NetworkTransport(self)
         return transport
 
     def _do_logoff(self):

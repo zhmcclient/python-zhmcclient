@@ -75,3 +75,4 @@ from ._certificates import *         # noqa: F401
 from ._os_console import *         # noqa: F401
 from ._hw_message import *         # noqa: F401
 from ._debug_info import *         # noqa: F401
+from ._bcpii._config import *      # noqa: F401

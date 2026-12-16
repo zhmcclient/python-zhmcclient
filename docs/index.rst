@@ -29,6 +29,7 @@ zhmcclient - A pure Python client library for the IBM Z HMC Web Services API
    resources.rst
    notifications.rst
    mocksupport.rst
+   bcpii.rst
    development.rst
    security.rst
    appendix.rst
