@@ -25,6 +25,15 @@ from requests import Request
 from ._constants import SESSION_ID
 
 
+def _body_as_text(data):
+    """
+    Return the request body data as text suitable for a JSON response body.
+    """
+    if isinstance(data, bytes):
+        return data.decode("utf-8", errors="replace")
+    return data
+
+
 class WSAPIErrorResponse(Exception):
     """
     Exception that can be raised in the WS-API handling that will be caught
@@ -64,6 +73,11 @@ class WSAPIErrorResponse(Exception):
         self._stack = stack  # Optional
         self._error_details = error_details  # Optional
 
+    @property
+    def status_code(self):
+        """int: HTTP status code for the error response."""
+        return self._status_code
+
     def as_response_body(self):
         """
         Return a WS-API error response body from this exception.
@@ -76,7 +90,7 @@ class WSAPIErrorResponse(Exception):
             "request-uri": self._request.url,
             "request-query-parms": self._request.params,
             "request-headers": self._request.headers,
-            "request-body": self._request.body,
+            "request-body": _body_as_text(self._request.data),
             "request-authenticated-as": None,
             "http-status": self._status_code,
             "reason": self._reason,
@@ -122,8 +136,7 @@ def check_no_body(request: Request):
     """
     Check that the request has no body.
     """
-    body_bytes = getattr(request.state, "body_bytes", b"")
-    if body_bytes:
+    if request.data:
         raise WSAPIErrorResponse(
             request=request, status_code=400, reason=4,
             message="This operation does not support a request body")
@@ -149,7 +162,7 @@ def check_request_model(request: Request, model: BaseModel):
     """
     if request.data is not None:
         try:
-            model.model_validate(request.data)
+            model.model_validate_json(request.data)
         except ValidationError as exc:
             raise WSAPIErrorResponse(
                 request=request, status_code=400, reason=14,

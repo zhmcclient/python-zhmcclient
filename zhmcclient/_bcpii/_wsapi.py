@@ -47,7 +47,7 @@ class LogonRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     # Pydantic needs "Optional[...]" and does not support "...|None":
-    userid: str = None
+    userid: Optional[str] = None
     password: Optional[str] = None
     new_password: Optional[str] = \
         Field(None, alias="new-password")
@@ -102,7 +102,7 @@ def hdl_post_logon(
             message=f"BCPII test operation 'List Targetable HMCs' "
             f"failed: {exc.__class__.__name__}: {exc}")
 
-    hmc_targets = resp.json()["hmcs"]
+    hmc_targets = [hmc["target-name"] for hmc in resp.json()["hmcs"]]
     HMC_LOGGER.debug("Targetable HMCs: %r", hmc_targets)
 
     # The created session ID is returned for compatibility with the WS-API,
@@ -169,20 +169,22 @@ def hdl_default(session, req_session, request, verify, timeout):
     """
     url = session.base_url + request.url
     headers = headers_with_target(request.headers, session.actual_bcpii_target)
+    # The session ID is only a placeholder; BCPII authenticates via UID/JWT.
+    headers.pop("X-API-Session", None)
     return req_session.request(
-        method=request.method, url=url, headers=headers, verify=verify,
-        timeout=timeout)
+        method=request.method, url=url, headers=headers, data=request.data,
+        verify=verify, timeout=timeout)
 
 
 GET_HANDLERS = {
 }
 
 POST_HANDLERS = {
-    "/api/logon": hdl_post_logon,
+    "^/api/sessions$": hdl_post_logon,
 }
 
 DELETE_HANDLERS = {
-    "/api/sessions/this-session": hdl_delete_session,
+    "^/api/sessions/this-session$": hdl_delete_session,
 }
 
 
@@ -192,7 +194,8 @@ def headers_with_target(headers, bcpii_target):
     specified BCPII target.
     """
     headers_ = dict(headers)
-    headers_["X-API-Target-Name"] = bcpii_target
+    if bcpii_target:
+        headers_["X-API-Target-Name"] = bcpii_target
     return headers_
 
 
@@ -218,7 +221,8 @@ def make_response(
     response = Response()
     response.status_code = status_code
     # pylint: disable=protected-access
-    response.reason = status_codes._codes.get(
+    # The .get() is a dict lookup, not an HTTP request (bandit false positive)
+    response.reason = status_codes._codes.get(  # nosec B113
         status_code, ("",))[0].replace("_", " ").title()
     response.headers = CaseInsensitiveDict(headers or {})
     response.raw = io.BytesIO(body)
@@ -227,6 +231,18 @@ def make_response(
         response.request = request
         response.url = request.url
     return response
+
+
+def error_response(exc):
+    """
+    Return a requests.Response object for a WSAPIErrorResponse exception.
+    """
+    body_bytes = json.dumps(
+        exc.as_response_body(), ensure_ascii=False,
+        allow_nan=False).encode("utf-8")
+    return make_response(
+        status_code=exc.status_code, body=body_bytes,
+        headers={"Content-Type": "application/json"})
 
 
 class BCPIITransport(Transport):
@@ -242,34 +258,34 @@ class BCPIITransport(Transport):
         """
         Perform the GET HTTP method.
         """
-        func = get_handler_func(request.uri, GET_HANDLERS, hdl_default)
+        func = get_handler_func(request.url, GET_HANDLERS, hdl_default)
         try:
             resp = func(self._session, self._req_session, request,
                         verify=verify, timeout=timeout)
         except WSAPIErrorResponse as exc:
-            resp = exc.as_response_body()
+            resp = error_response(exc)
         return resp
 
     def post(self, request, *, verify, timeout):
         """
         Perform the POST HTTP method.
         """
-        func = get_handler_func(request.uri, POST_HANDLERS, hdl_default)
+        func = get_handler_func(request.url, POST_HANDLERS, hdl_default)
         try:
             resp = func(self._session, self._req_session, request,
                         verify=verify, timeout=timeout)
         except WSAPIErrorResponse as exc:
-            resp = exc.as_response_body()
+            resp = error_response(exc)
         return resp
 
     def delete(self, request, *, verify, timeout):
         """
         Perform the DELETE HTTP method.
         """
-        func = get_handler_func(request.uri, DELETE_HANDLERS, hdl_default)
+        func = get_handler_func(request.url, DELETE_HANDLERS, hdl_default)
         try:
             resp = func(self._session, self._req_session, request,
                         verify=verify, timeout=timeout)
         except WSAPIErrorResponse as exc:
-            resp = exc.as_response_body()
+            resp = error_response(exc)
         return resp

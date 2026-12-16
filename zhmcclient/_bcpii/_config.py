@@ -38,8 +38,9 @@ class ParameterError(Exception):
 # configuration (when listen.type = "external"). The default installation of
 # the BCPII demon uses this default socket path.
 if sys.platform == 'darwin':
-    # macOS has no /run directory
-    DEFAULT_BCPII_SOCKET_PATH = "/tmp/bcpiid.sock"
+    # macOS has no /run directory. This default is only for testing with a
+    # mock BCPII demon (the real BCPII demon runs on Linux on Z).
+    DEFAULT_BCPII_SOCKET_PATH = "/tmp/bcpiid.sock"  # nosec B108
 else:
     DEFAULT_BCPII_SOCKET_PATH = "/run/bcpiid.sock"
 
@@ -50,7 +51,7 @@ DEFAULT_SESSION_EXPIRATION_TIME = 10 * 3600
 DEFAULT_BCPII_OPERATION_TIMEOUT = 300
 
 
-@dataclass(kw_only=True)
+@dataclass
 class BCPIIConfig:
     """
     The configuration of the BCPII support in the zhmcclient.

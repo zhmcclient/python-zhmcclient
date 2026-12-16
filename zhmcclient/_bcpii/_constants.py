@@ -47,3 +47,6 @@ BCPII_WRITE_CHUNK_TIMEOUT = 30
 
 # Fixed session ID returned by the "Logon" operation.
 SESSION_ID = "uid"
+
+# URI path prefix under which the BCPII demon serves the BCPII API.
+BCPII_API_PREFIX = "/request"

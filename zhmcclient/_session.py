@@ -25,6 +25,7 @@ import logging
 import warnings
 from copy import copy
 from collections.abc import Iterable
+from urllib.parse import quote
 import requests
 import urllib3
 
@@ -47,6 +48,7 @@ from ._utils import repr_obj_id
 from ._version import __version__
 from ._transport import Transport
 from ._bcpii._config import BCPIIConfig
+from ._bcpii._constants import BCPII_API_PREFIX
 from ._bcpii._wsapi import BCPIITransport
 
 __all__ = ['Session', 'Job', 'RetryTimeoutConfig', 'get_password_interface']
@@ -306,7 +308,7 @@ def parse_host_bcpii(host):
         the empty string is returned. For network hosts, the unchanged value
         of the "host" parameter.
     """
-    m = re.match(r"bcpii:([^:]*)$", host)
+    m = re.match(r"bcpii:(.*)$", host)
     if m:
         bcpii = True
         host = m.group(1)
@@ -567,6 +569,7 @@ class Session:
             # Create a logged-off state (same state as in _do_logoff())
             self._session_id = None
             self._actual_host = None
+            self._bcpii_target = None
             self._base_url = None
             self._session_credential = None
             self._object_topic = None
@@ -1001,10 +1004,10 @@ class Session:
 
         HMC_LOGGER.debug("Logging on to HMC %s", self._actual_host)
 
-        if self._userid is None:
+        if self._userid is None and not self._bcpii:
             raise ClientAuthError("Userid is not provided.")
 
-        if self.__password is None:
+        if self.__password is None and not self._bcpii:
             if self._get_password:
                 self.__password = \
                     self._get_password(self._actual_host, self._userid)
@@ -1078,7 +1081,15 @@ class Session:
         Will be updated upon return:
         * self._base_url
         """
-        self._base_url = f"{_HMC_SCHEME}://{host}:{self._port}"
+        if self._bcpii:
+            _, target = parse_host_bcpii(host)
+            # No target header for 'bcpii:first' (demon picks the HMC)
+            self._bcpii_target = None if target in ("", "first") else target
+            socket_path = quote(self._bcpii_config.bcpii_socket_path, safe="")
+            self._base_url = f"http+unix://{socket_path}{BCPII_API_PREFIX}"
+        else:
+            self._bcpii_target = None
+            self._base_url = f"{_HMC_SCHEME}://{host}:{self._port}"
 
     def _new_transport(self):
         """
