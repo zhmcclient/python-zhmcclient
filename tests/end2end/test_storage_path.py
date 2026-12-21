@@ -21,8 +21,10 @@ Units.  They do not permanently modify any existing resources.
 """
 
 
+import contextlib
+import uuid
+
 from requests.packages import urllib3
-import pytest
 import zhmcclient
 from .utils import skip_warn, pick_test_resources
 
@@ -43,6 +45,11 @@ PATH_FULL_PROPS = [
 # Properties that legitimately change between two retrievals
 PATH_VOLATILE_PROPS = []
 
+# Ports of the temporary storage switch that are added as connection endpoints
+# of the storage subsystem. The temporary path is created on the first one and
+# updated to the second one.
+SWITCH_ENDPOINT_PORTS = ['00', '01']
+
 
 def _first_cu_with_paths(hmc_session, min_paths=1):
     """
@@ -58,6 +65,223 @@ def _first_cu_with_paths(hmc_session, min_paths=1):
         if len(path_list) >= min_paths:
             return console, cu, path_list
     return None
+
+
+def _pick_cu_for_path_create(cu_list):
+    """
+    Pick a Storage Control Unit that already has at least one and fewer than 8
+    storage paths, so that one more path can be created on it.
+
+    Returns:
+      tuple(StorageControlUnit, str): The CU and the adapter-port-uri of its
+      first path; or (None, None) if there is no such CU.
+    """
+    if not cu_list:
+        return None, None
+    for cu in pick_test_resources(cu_list):
+        cu.pull_full_properties()
+        path_list = cu.storage_paths.list(full_properties=True)
+        if not path_list or len(path_list) >= 8:
+            continue
+        return cu, path_list[0].properties.get('adapter-port-uri')
+    return None, None
+
+
+def _try_cleanup(test_logger, what, func, *args):
+    """Run a cleanup function; log (but do not raise) HTTP errors."""
+    try:
+        func(*args)
+        test_logger.info(f"Cleanup: {what}")
+    except zhmcclient.HTTPError as exc:
+        test_logger.info(f"Cleanup failed: {what}: {exc}")
+
+
+@contextlib.contextmanager
+def _temp_cu(client, console, test_logger, switch=None):
+    """
+    Context manager that sets up a temporary Storage Control Unit without any
+    storage paths, and removes everything it created when the context exits.
+
+    It does the following:
+
+    1. Finds a configured FICON adapter port in a CPC in DPM mode.
+    2. Uses the first existing storage subsystem; if there is none, defines a
+       temporary one.
+    3. Adds a connection endpoint to the subsystem, unless it already has it.
+       The endpoint is the adapter, or the ports in SWITCH_ENDPOINT_PORTS of
+       the specified storage switch if *switch* is not None. The HMC does not
+       allow adapter endpoints when storage fabrics are defined, so a switch
+       is needed whenever a fabric exists. A storage path with an exit switch
+       needs a connection endpoint between the subsystem and that switch.
+    4. Defines a storage control unit in the subsystem.
+
+    On exit, in reverse order: the control unit is undefined (which also
+    removes any remaining paths), the connection endpoint is removed if it was
+    added here, and the subsystem is undefined if it was defined here.
+    Pre-existing resources are left unchanged.
+
+    Parameters:
+      switch (StorageSwitch or None): Storage switch to use as the connection
+        endpoint instead of the adapter.
+
+    Yields:
+      tuple(StorageControlUnit, str): The CU and the adapter-port-uri of the
+      FICON adapter port to use for creating a path on it.
+    """
+    adapter = None
+    port_uri = None
+    for cpc in client.cpcs.list(filter_args={'dpm-enabled': True}):
+        for ad in cpc.adapters.list(full_properties=True):
+            if (ad.get_property('adapter-family') == 'ficon'
+                    and ad.get_property('type') != 'not-configured'):
+                ports = ad.ports.list()
+                if ports:
+                    adapter, port_uri = ad, ports[0].uri
+                    break
+        if adapter:
+            break
+    if adapter is None:
+        skip_warn("No configured FICON adapter with a port found in a CPC in "
+                  "DPM mode; cannot set up a temporary Storage Control Unit")
+
+    ss = None
+    ss_defined = False
+    added_endpoints = []
+    cu = None
+    try:
+        subsystems = console.storage_subsystems.list()
+        if subsystems:
+            ss = subsystems[0]
+        else:
+            sites = console.storage_sites.list()
+            if not sites:
+                skip_warn("No Storage Site found; cannot define a temporary "
+                          "Storage Subsystem")
+            ss = console.storage_subsystems.define({
+                'name': f"zhmcclient-e2e-{uuid.uuid4().hex[:8]}",
+                'storage-site-uri': sites[0].uri,
+            })
+            ss_defined = True
+            test_logger.info(f"Defined temporary subsystem {ss.uri!r}")
+        ss.pull_full_properties()
+
+        # The endpoints are the switch ports in SWITCH_ENDPOINT_PORTS (with a
+        # port ID), or the adapter (without).
+        if switch is not None:
+            wanted = [(switch.uri, pid) for pid in SWITCH_ENDPOINT_PORTS]
+        else:
+            wanted = [(adapter.uri, None)]
+        existing = {
+            (ep.get('endpoint-uri'), ep.get('port-id'))
+            for ep in ss.properties.get('connection-endpoints', [])}
+        for endpoint in wanted:
+            if endpoint not in existing:
+                ss.add_connection_endpoint(*endpoint)
+                added_endpoints.append(endpoint)
+                test_logger.info(
+                    f"Added connection endpoint {endpoint!r} to {ss.uri!r}")
+
+        used = {c.properties.get('logical-address')
+                for c in console.storage_control_units.list(
+                    filter_args={'parent': ss.uri}, full_properties=True)}
+        logical_addr = next(
+            (f"{i:02x}" for i in range(0xe0, 0x100) if f"{i:02x}" not in used),
+            None)
+        if logical_addr is None:
+            skip_warn("No free logical address (e0-ff) for a temporary "
+                      "Storage Control Unit")
+        result = client.session.post(
+            ss.uri + '/operations/define-storage-control-unit',
+            body={'logical-address': logical_addr})
+        cu = console.storage_control_units.resource_object(
+            result['object-uri'])
+        cu.pull_full_properties()
+        test_logger.info(
+            f"Defined temporary control unit {cu.uri!r} "
+            f"(logical address {logical_addr!r})")
+
+        yield cu, port_uri
+
+    finally:
+        if cu is not None:
+            _try_cleanup(test_logger, f"undefine control unit {cu.uri!r}",
+                         cu.undefine)
+        for endpoint in reversed(added_endpoints):
+            _try_cleanup(
+                test_logger, f"remove endpoint {endpoint!r}",
+                ss.remove_connection_endpoint, *endpoint)
+        if ss_defined:
+            _try_cleanup(test_logger, f"undefine subsystem {ss.uri!r}",
+                         ss.undefine)
+
+
+@contextlib.contextmanager
+def _temp_port_link(client, test_logger, port_uri, switch):
+    """
+    Context manager that sets the 'connection-endpoint-uri' property of a
+    storage port to a storage switch, and restores the original value when the
+    context exits.
+
+    A storage path with an exit switch requires a connection between its
+    adapter port and a storage switch.
+    """
+    original = client.session.get(port_uri).get('connection-endpoint-uri')
+    client.session.post(port_uri, body={'connection-endpoint-uri': switch.uri})
+    test_logger.info(f"Linked port {port_uri!r} to switch {switch.uri!r}")
+    try:
+        yield
+    finally:
+        _try_cleanup(
+            test_logger, f"restore connection endpoint of port {port_uri!r}",
+            client.session.post, port_uri,
+            None, {'connection-endpoint-uri': original})
+
+
+@contextlib.contextmanager
+def _temp_switch(client, console, test_logger):
+    """
+    Context manager that sets up a temporary Storage Fabric with one Storage
+    Switch in it, and removes both when the context exits.
+
+    The fabric is created for the first CPC in DPM mode, and the switch is
+    defined in the first Storage Site.
+
+    Yields:
+      StorageSwitch: The temporary storage switch.
+    """
+    cpcs = client.cpcs.list(filter_args={'dpm-enabled': True})
+    if not cpcs:
+        skip_warn("No CPC in DPM mode found; cannot create a temporary "
+                  "Storage Fabric")
+    sites = console.storage_sites.list()
+    if not sites:
+        skip_warn("No Storage Site found; cannot define a temporary "
+                  "Storage Switch")
+
+    fabric = None
+    switch = None
+    try:
+        fabric = console.storage_fabrics.create({
+            'name': f"zhmcclient-e2e-{uuid.uuid4().hex[:8]}",
+            'cpc-uri': cpcs[0].uri,
+        })
+        test_logger.info(f"Created temporary fabric {fabric.uri!r}")
+        switch = console.storage_switches.define({
+            'domain-id': 'ee',  # valid range on the HMC is 0x01 to 0xef
+            'storage-fabric-uri': fabric.uri,
+            'storage-site-uri': sites[0].uri,
+        })
+        test_logger.info(f"Defined temporary switch {switch.uri!r}")
+
+        yield switch
+
+    finally:
+        if switch is not None:
+            _try_cleanup(test_logger, f"undefine switch {switch.uri!r}",
+                         switch.undefine)
+        if fabric is not None:
+            _try_cleanup(test_logger, f"delete fabric {fabric.uri!r}",
+                         fabric.delete)
 
 
 # ── list() ────────────────────────────────────────────────────────────────────
@@ -263,26 +487,22 @@ def test_path_uris_consistent_with_cu(hmc_session):
 
 # ── update_properties() ───────────────────────────────────────────────────────
 
-@pytest.mark.xfail(reason="No connection endpoint exists & mock issue")
 def test_path_update_properties(test_logger, hmc_session):
     """
     Test StoragePath.update_properties() - update a writeable property and
     verify the change is persisted, then restore the original value.
 
     Uses the first path found that has an 'exit-switch-uri' set, so we can
-    toggle 'exit-port'.  If no paths have a switch, the test is skipped.
+    toggle 'exit-port'.  If no path has a switch, a temporary fabric, switch,
+    control unit and path are set up and removed again.
     """
     client = zhmcclient.Client(hmc_session)
     console = client.consoles.console
-    hd = hmc_session.hmc_definition
-
-    cu_list = console.storage_control_units.list()
-    if not cu_list:
-        skip_warn(f"No Storage Control Units defined on HMC {hd.host}")
 
     target_path = None
     target_cu = None
-    for cu in pick_test_resources(cu_list):
+    cu_list = console.storage_control_units.list()
+    for cu in (pick_test_resources(cu_list) if cu_list else []):
         path_list = cu.storage_paths.list(full_properties=True)
         for path in path_list:
             if path.properties.get('exit-switch-uri'):
@@ -292,41 +512,66 @@ def test_path_update_properties(test_logger, hmc_session):
         if target_path:
             break
 
-    if target_path is None:
-        skip_warn(
-            f"No storage path with an exit-switch-uri found on HMC {hd.host}; "
-            "skipping update test")
-
-    original_port = target_path.properties.get('exit-port', '')
-    # Use a different port value that is unlikely to conflict
-    new_port = 'ff' if original_port != 'ff' else 'fe'
-
+    # If there is no path with an exit switch, set up a temporary fabric,
+    # switch, control unit and path, which are all removed in 'finally'.
+    stack = contextlib.ExitStack()
     try:
-        target_path.update_properties({'exit-port': new_port})
-        assert target_path.properties['exit-port'] == new_port, (
-            "Local property not updated by update_properties()")
+        temp_setup = target_path is None
+        if temp_setup:
+            switch = stack.enter_context(
+                _temp_switch(client, console, test_logger))
+            target_cu, port_uri = stack.enter_context(
+                _temp_cu(client, console, test_logger, switch=switch))
+            stack.enter_context(
+                _temp_port_link(client, test_logger, port_uri, switch))
+            target_path = target_cu.storage_paths.create({
+                'adapter-port-uri': port_uri,
+                'exit-switch-uri': switch.uri,
+                'exit-port': SWITCH_ENDPOINT_PORTS[0],
+            })
+            target_path.pull_full_properties()
+            test_logger.info(
+                f"Created temporary path {target_path.uri!r} with exit "
+                f"switch {switch.uri!r}")
 
-        target_path.pull_full_properties()
-        assert target_path.properties['exit-port'] == new_port, (
-            f"HMC property not updated for path {target_path.uri!r} "
-            f"of CU {target_cu.name!r}")
-        test_logger.info(
-            f"Updated exit-port of path {target_path.uri!r} on "
-            f"CU {target_cu.name!r}")
+        original_port = target_path.properties.get('exit-port', '')
+        # Use a different port value that is unlikely to conflict
+        new_port = 'ff' if original_port != 'ff' else 'fe'
+        if temp_setup:
+            # Only ports with a connection endpoint are valid exit ports
+            new_port = SWITCH_ENDPOINT_PORTS[1]
 
-    finally:
         try:
-            target_path.update_properties({'exit-port': original_port})
+            target_path.update_properties({'exit-port': new_port})
+            assert target_path.properties['exit-port'] == new_port, (
+                "Local property not updated by update_properties()")
+
+            target_path.pull_full_properties()
+            assert target_path.properties['exit-port'] == new_port, (
+                f"HMC property not updated for path {target_path.uri!r} "
+                f"of CU {target_cu.name!r}")
             test_logger.info(
-                f"Restored exit-port of path {target_path.uri!r}")
-        except zhmcclient.HTTPError as exc:
-            test_logger.info(
-                f"Failed to restore exit-port: {exc}")
+                f"Updated exit-port of path {target_path.uri!r} on "
+                f"CU {target_cu.name!r}")
+
+        finally:
+            try:
+                target_path.update_properties({'exit-port': original_port})
+                test_logger.info(
+                    f"Restored exit-port of path {target_path.uri!r}")
+            except zhmcclient.HTTPError as exc:
+                test_logger.info(
+                    f"Failed to restore exit-port: {exc}")
+    finally:
+        if temp_setup and target_path is not None:
+            # The path must be gone before the port link is restored
+            _try_cleanup(test_logger, f"delete path {target_path.uri!r}",
+                         target_path.delete)
+        stack.close()
 
 
 # ── create() and delete() ─────────────────────────────────────────────────────
 
-@pytest.mark.xfail(reason="No connection endpoint exists & mock issue")
 def test_path_create_and_delete(test_logger, hmc_session):
     """
     Test creating a new StoragePath and then deleting it.
@@ -340,31 +585,15 @@ def test_path_create_and_delete(test_logger, hmc_session):
     console = client.consoles.console
     hd = hmc_session.hmc_definition
 
-    cu_list = console.storage_control_units.list()
-    if not cu_list:
-        skip_warn(f"No Storage Control Units defined on HMC {hd.host}")
-
     # Find a CU with at least one existing path (so we know the adapter-port
     # URI pattern) and that has fewer than 8 paths (so we can add one more).
-    target_cu = None
-    ref_port_uri = None
-    for cu in pick_test_resources(cu_list):
-        cu.pull_full_properties()
-        path_list = cu.storage_paths.list(full_properties=True)
-        if not path_list:
-            continue
-        if len(path_list) >= 8:
-            continue  # Cannot add more paths
-        # Use the same adapter-port-uri for simplicity — will fail if it
-        # results in a duplicate; that is caught and skipped below.
-        ref_port_uri = path_list[0].properties.get('adapter-port-uri')
-        target_cu = cu
-        break
-
+    # If there is none, set up a temporary CU, which is removed in 'finally'.
+    stack = contextlib.ExitStack()
+    target_cu, ref_port_uri = _pick_cu_for_path_create(
+        console.storage_control_units.list())
     if target_cu is None:
-        skip_warn(
-            f"No suitable Storage Control Unit found on HMC {hd.host} for "
-            "create/delete test (need < 8 existing paths and at least 1)")
+        target_cu, ref_port_uri = stack.enter_context(
+            _temp_cu(client, console, test_logger))
 
     new_path = None
     try:
@@ -384,6 +613,10 @@ def test_path_create_and_delete(test_logger, hmc_session):
         assert new_path.uri.startswith(target_cu.uri + '/storage-paths/'), (
             f"Unexpected path URI {new_path.uri!r}")
 
+        # StoragePathManager.list() uses the parent CU's 'storage-path-uris'
+        # property, so refresh the locally cached CU properties first.
+        target_cu.pull_full_properties()
+
         # Verify the new path appears in list()
         path_list_after = target_cu.storage_paths.list()
         uris = {p.uri for p in path_list_after}
@@ -391,7 +624,6 @@ def test_path_create_and_delete(test_logger, hmc_session):
             f"Newly created path {new_path.uri!r} not found in list() result")
 
         # Verify the path URI appears in the parent CU's storage-path-uris
-        target_cu.pull_full_properties()
         assert new_path.uri in target_cu.properties['storage-path-uris'], (
             f"Newly created path {new_path.uri!r} not in "
             f"CU storage-path-uris")
@@ -408,9 +640,9 @@ def test_path_create_and_delete(test_logger, hmc_session):
             except zhmcclient.HTTPError as exc:
                 test_logger.info(
                     f"Failed to delete test path {new_path.uri!r}: {exc}")
+        stack.close()
 
 
-@pytest.mark.xfail(reason="No connection endpoint exists & mock issue")
 def test_path_delete_removes_from_cu_uris(test_logger, hmc_session):
     """
     Test that deleting a StoragePath removes its URI from the parent CU's
@@ -420,25 +652,14 @@ def test_path_delete_removes_from_cu_uris(test_logger, hmc_session):
     console = client.consoles.console
     hd = hmc_session.hmc_definition
 
-    cu_list = console.storage_control_units.list()
-    if not cu_list:
-        skip_warn(f"No Storage Control Units defined on HMC {hd.host}")
-
-    target_cu = None
-    ref_port_uri = None
-    for cu in pick_test_resources(cu_list):
-        cu.pull_full_properties()
-        path_list = cu.storage_paths.list(full_properties=True)
-        if not path_list or len(path_list) >= 8:
-            continue
-        ref_port_uri = path_list[0].properties.get('adapter-port-uri')
-        target_cu = cu
-        break
-
+    # If there is no suitable CU, set up a temporary one, which is removed in
+    # 'finally'.
+    stack = contextlib.ExitStack()
+    target_cu, ref_port_uri = _pick_cu_for_path_create(
+        console.storage_control_units.list())
     if target_cu is None:
-        skip_warn(
-            f"No suitable Storage Control Unit on HMC {hd.host} for "
-            "delete consistency test")
+        target_cu, ref_port_uri = stack.enter_context(
+            _temp_cu(client, console, test_logger))
 
     new_path = None
     try:
@@ -470,3 +691,4 @@ def test_path_delete_removes_from_cu_uris(test_logger, hmc_session):
             except zhmcclient.HTTPError as exc:
                 test_logger.info(
                     f"Failed to cleanup test path {new_path.uri!r}: {exc}")
+        stack.close()
