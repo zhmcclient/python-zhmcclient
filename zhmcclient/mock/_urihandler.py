@@ -2048,14 +2048,7 @@ class SSOServerDefinitionsHandler:
                               ['name', 'type', 'client-id', 'client-secret',
                                'issuer-url', 'authentication-url', 'token-url',
                                'jwks-url'])
-        # These properties are server-controlled on create: the real HMC ignores
-        # any caller-supplied value and auto-sets them. Strip them here so the
-        # setdefault() calls in FakedSSOServerDefinitionManager.add() apply.
-        auto_props = ('logout-url',
-                      'logout-sso-session-on-reauthentication-failure')
-        store_body = {k: v for k, v in body.items()
-                      if k not in auto_props}
-        new_sso_srv_def = console.sso_server_definitions.add(store_body)
+        new_sso_srv_def = console.sso_server_definitions.add(body)
         return {'element-uri': new_sso_srv_def.uri}
 
 
