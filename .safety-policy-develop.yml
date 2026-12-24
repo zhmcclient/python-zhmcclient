@@ -172,6 +172,160 @@ security:
             reason: Fixed joserfc version 1.7.2 requires Python>=3.10 and is used there
         SFTY-20261017-72390:
             reason: Fixed filelock version 4.2.0 requires Python>=3.11
+        SFTY-20261027-19608:
+            reason: Fixed authlib version 1.9.5 requires Python>=3.10 and is used there
+        SFTY-20261027-32590:
+            reason: Fixed authlib version 1.9.5 requires Python>=3.10 and is used there
+        SFTY-20261027-48432:
+            reason: Fixed authlib version 1.9.5 requires Python>=3.10 and is used there
+        SFTY-20261027-48803:
+            reason: Fixed authlib version 1.9.5 requires Python>=3.10 and is used there
+        SFTY-20261027-49766:
+            reason: Fixed authlib version 1.9.5 requires Python>=3.10 and is used there
+        SFTY-20261027-79975:
+            reason: Fixed authlib version 1.9.5 requires Python>=3.10 and is used there
+        SFTY-20261027-80860:
+            reason: Fixed authlib version 1.9.5 requires Python>=3.10 and is used there
+        SFTY-20261027-94944:
+            reason: Fixed authlib version 1.9.5 requires Python>=3.10 and is used there
+        SFTY-20261030-05022:
+            reason: Fixed authlib version 1.9.5 requires Python>=3.10 and is used there
+        SFTY-20261103-70016:
+            reason: Fixed authlib version 1.9.5 requires Python>=3.10 and is used there
+        SFTY-20261105-52199:
+            reason: Fixed authlib version 1.9.5 requires Python>=3.10 and is used there
+        SFTY-20261017-54654:
+            reason: Fixed filelock version 4.2.1 requires Python>=3.11 and cannot be used because safety 3.8.1 requires filelock<4
+        SFTY-20261017-57659:
+            reason: Fixed filelock version 4.2.1 requires Python>=3.11 and cannot be used because safety 3.8.1 requires filelock<4
+        SFTY-20261020-11422:
+            reason: Fixed filelock version 4.2.1 requires Python>=3.11 and cannot be used because safety 3.8.1 requires filelock<4
+        SFTY-20261020-13394:
+            reason: Fixed filelock version 4.2.1 requires Python>=3.11 and cannot be used because safety 3.8.1 requires filelock<4
+        SFTY-20261020-18367:
+            reason: Fixed filelock version 4.2.1 requires Python>=3.11 and cannot be used because safety 3.8.1 requires filelock<4
+        SFTY-20261020-25530:
+            reason: Fixed filelock version 4.2.1 requires Python>=3.11 and cannot be used because safety 3.8.1 requires filelock<4
+        SFTY-20261020-34461:
+            reason: Fixed filelock version 4.2.1 requires Python>=3.11 and cannot be used because safety 3.8.1 requires filelock<4
+        SFTY-20261020-81101:
+            reason: Fixed filelock version 4.2.1 requires Python>=3.11 and cannot be used because safety 3.8.1 requires filelock<4
+        SFTY-20261020-91319:
+            reason: Fixed filelock version 4.2.1 requires Python>=3.11 and cannot be used because safety 3.8.1 requires filelock<4
+        SFTY-20261023-10299:
+            reason: Fixed filelock version 4.2.1 requires Python>=3.11 and cannot be used because safety 3.8.1 requires filelock<4
+        SFTY-20261023-16869:
+            reason: Fixed filelock version 4.2.1 requires Python>=3.11 and cannot be used because safety 3.8.1 requires filelock<4
+        SFTY-20261023-24590:
+            reason: Fixed filelock version 4.2.1 requires Python>=3.11 and cannot be used because safety 3.8.1 requires filelock<4
+        SFTY-20261030-19605:
+            reason: Fixed joserfc version 1.7.6 requires Python>=3.10 and is used there
+        SFTY-20261030-24585:
+            reason: Fixed joserfc version 1.7.6 requires Python>=3.10 and is used there
+        SFTY-20261103-08136:
+            reason: Fixed joserfc version 1.7.6 requires Python>=3.10 and is used there
+        SFTY-20261026-08918:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261026-34872:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261026-65328:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261114-22274:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261114-39215:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261114-78324:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261116-24864:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261116-58815:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261119-02039:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261119-13515:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261119-19634:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261119-26044:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261119-32348:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261119-39049:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261119-49669:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261119-53653:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261119-66802:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261119-74690:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261119-81432:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261119-90325:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261119-98183:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261119-99023:
+            reason: Fixed nltk version 3.10.4 requires Python>=3.10 and is used there
+        SFTY-20261001-41879:
+            reason: Fixed notebook version 7.6.3 requires Python>=3.10 and is used there
+        SFTY-20261020-17374:
+            reason: Fixed pip version 26.2.2 requires Python>=3.10 and is used there
+        SFTY-20261029-23230:
+            reason: Fixed pydantic version 2.14.0 requires Python>=3.10 and is used there
+        SFTY-20261027-90682:
+            reason: Fixed pylint version 4.0.9 requires Python>=3.10 and is used there
+        SFTY-20261104-07589:
+            reason: Fixed soupsieve version 4.0.1 requires Python>=3.11.5 and is used with Python>=3.12
+        SFTY-20261104-30706:
+            reason: Fixed soupsieve version 4.0.1 requires Python>=3.11.5 and is used with Python>=3.12
+        SFTY-20261104-33783:
+            reason: Fixed soupsieve version 4.0.1 requires Python>=3.11.5 and is used with Python>=3.12
+        SFTY-20261104-54693:
+            reason: Fixed soupsieve version 4.0.1 requires Python>=3.11.5 and is used with Python>=3.12
+        SFTY-20261104-65711:
+            reason: Fixed soupsieve version 4.0.1 requires Python>=3.11.5 and is used with Python>=3.12
+        SFTY-20261104-67114:
+            reason: Fixed soupsieve version 4.0.1 requires Python>=3.11.5 and is used with Python>=3.12
+        SFTY-20261028-11795:
+            reason: Fixed tornado version 6.6.0 requires Python>=3.11 and is used there
+        SFTY-20261028-57377:
+            reason: Fixed tornado version 6.6.0 requires Python>=3.11 and is used there
+        SFTY-20261028-92153:
+            reason: Fixed tornado version 6.6.0 requires Python>=3.11 and is used there
+        SFTY-20261108-70803:
+            reason: Fixed tornado version 6.6.0 requires Python>=3.11 and is used there
+        SFTY-20261113-54165:
+            reason: Fixed tornado version 6.6.0 requires Python>=3.11 and is used there
+        SFTY-20261021-12719:
+            reason: Fixed virtualenv version 21.14.10 requires packaging>=26.3 and platformdirs>=4.4 which would raise the minimum versions of install dependencies; virtualenv is only used for development (tox)
+        SFTY-20261021-23775:
+            reason: Fixed virtualenv version 21.14.10 requires packaging>=26.3 and platformdirs>=4.4 which would raise the minimum versions of install dependencies; virtualenv is only used for development (tox)
+        SFTY-20261021-57474:
+            reason: Fixed virtualenv version 21.14.10 requires packaging>=26.3 and platformdirs>=4.4 which would raise the minimum versions of install dependencies; virtualenv is only used for development (tox)
+        SFTY-20261021-76547:
+            reason: Fixed virtualenv version 21.14.10 requires packaging>=26.3 and platformdirs>=4.4 which would raise the minimum versions of install dependencies; virtualenv is only used for development (tox)
+        SFTY-20261021-80019:
+            reason: Fixed virtualenv version 21.14.10 requires packaging>=26.3 and platformdirs>=4.4 which would raise the minimum versions of install dependencies; virtualenv is only used for development (tox)
+        SFTY-20261022-10392:
+            reason: Fixed virtualenv version 21.14.10 requires packaging>=26.3 and platformdirs>=4.4 which would raise the minimum versions of install dependencies; virtualenv is only used for development (tox)
+        SFTY-20261023-01757:
+            reason: Fixed virtualenv version 21.14.10 requires packaging>=26.3 and platformdirs>=4.4 which would raise the minimum versions of install dependencies; virtualenv is only used for development (tox)
+        SFTY-20261023-03180:
+            reason: Fixed virtualenv version 21.14.10 requires packaging>=26.3 and platformdirs>=4.4 which would raise the minimum versions of install dependencies; virtualenv is only used for development (tox)
+        SFTY-20261023-18670:
+            reason: Fixed virtualenv version 21.14.10 requires packaging>=26.3 and platformdirs>=4.4 which would raise the minimum versions of install dependencies; virtualenv is only used for development (tox)
+        SFTY-20261023-33972:
+            reason: Fixed virtualenv version 21.14.10 requires packaging>=26.3 and platformdirs>=4.4 which would raise the minimum versions of install dependencies; virtualenv is only used for development (tox)
+        SFTY-20261023-36372:
+            reason: Fixed virtualenv version 21.14.10 requires packaging>=26.3 and platformdirs>=4.4 which would raise the minimum versions of install dependencies; virtualenv is only used for development (tox)
+        SFTY-20261023-57417:
+            reason: Fixed virtualenv version 21.14.10 requires packaging>=26.3 and platformdirs>=4.4 which would raise the minimum versions of install dependencies; virtualenv is only used for development (tox)
+        SFTY-20261023-68952:
+            reason: Fixed virtualenv version 21.14.10 requires packaging>=26.3 and platformdirs>=4.4 which would raise the minimum versions of install dependencies; virtualenv is only used for development (tox)
+        SFTY-20261023-85184:
+            reason: Fixed virtualenv version 21.14.10 requires packaging>=26.3 and platformdirs>=4.4 which would raise the minimum versions of install dependencies; virtualenv is only used for development (tox)
 
     # Continue with exit code 0 when vulnerabilities are found.
     continue-on-vulnerability-error: False
