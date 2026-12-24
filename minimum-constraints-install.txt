@@ -8,9 +8,9 @@
 # Base dependencies
 
 pip==26.0.1; python_version == '3.9'
-pip==26.2.0; python_version >= '3.10'
+pip==26.2.2; python_version >= '3.10'
 setuptools==82.0.1; python_version == '3.9'
-setuptools==83.0.0; python_version >= '3.10'
+setuptools==84.1.0; python_version >= '3.10'
 # Note on not specifying 'setuptools-scm[toml]': Extras cannot be in constraints files
 setuptools-scm==9.2.0
 wheel==0.46.2
@@ -68,7 +68,8 @@ iniconfig==2.1.0
 jsonschema-specifications==2025.9.1
 packaging==26.2
 pipx==1.11.1
-platformdirs==4.1.0
+platformdirs==4.1.0; python_version <= '3.10'
+platformdirs==4.14.0; python_version >= '3.11'
 pluggy==1.5.0
 Pygments==2.20.0
 referencing==0.36.2

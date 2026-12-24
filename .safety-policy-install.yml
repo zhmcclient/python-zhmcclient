@@ -52,6 +52,20 @@ security:
             reason: Fixed urllib3 version 2.8.0 requires Python>=3.10 and is used there
         SFTY-20260930-39688:
             reason: Fixed urllib3 version 2.8.0 requires Python>=3.10 and is used there
+        SFTY-20261020-17374:
+            reason: Fixed pip version 26.2.2 requires Python>=3.10 and is used there
+        SFTY-20261028-07716:
+            reason: Fixed platformdirs version 4.14.0 requires Python>=3.11 and is used there
+        SFTY-20261028-45236:
+            reason: Fixed platformdirs version 4.14.0 requires Python>=3.11 and is used there
+        SFTY-20261028-86346:
+            reason: Fixed platformdirs version 4.14.0 requires Python>=3.11 and is used there
+        SFTY-20261028-93629:
+            reason: Fixed platformdirs version 4.14.0 requires Python>=3.11 and is used there
+        SFTY-20261028-99715:
+            reason: Fixed platformdirs version 4.14.0 requires Python>=3.11 and is used there
+        SFTY-20261023-07051:
+            reason: Fixed setuptools version 84.1.0 requires Python>=3.10 and is used there
 
     # Continue with exit code 0 when vulnerabilities are found.
     continue-on-vulnerability-error: False
